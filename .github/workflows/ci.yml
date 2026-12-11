@@ -50,8 +50,16 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # A version npm has just published can be listed before its tarball is
+      # served, so the install is retried for up to 15 minutes.
       - name: Framework under test
-        run: npm install --no-save "wildflowerjs@${{ matrix.core }}"
+        run: |
+          for attempt in $(seq 1 30); do
+            npm install --no-save "wildflowerjs@${{ matrix.core }}" && exit 0
+            echo "wildflowerjs@${{ matrix.core }} not installable yet (attempt $attempt of 30); waiting 30 s"
+            sleep 30
+          done
+          exit 1
       - uses: actions/cache@v5
         with:
           path: ~/.cache/ms-playwright

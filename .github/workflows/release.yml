@@ -9,6 +9,11 @@ name: Release
 # Release flow: bump packages/<name>/package.json and its CHANGELOG, push to
 # main, then push the tag. A prerelease version (0.2.0-rc.0) publishes under
 # the "next" dist-tag.
+#
+# The tests are CI's (ci.yml), not this workflow's: it waits for the CI run on
+# the tagged commit and publishes only when that run tested the package
+# against the lowest and the latest framework versions its range allows today,
+# and passed. When CI fails, fix or re-run it, then re-run this workflow.
 
 on:
   push:
@@ -18,6 +23,7 @@ on:
 permissions:
   id-token: write   # lets the workflow mint the OIDC token npm exchanges for publish rights
   contents: read
+  actions: read     # lets the workflow read the CI run on the tagged commit
 
 jobs:
   publish:
@@ -53,23 +59,32 @@ jobs:
             echo "npm $actual < $required: trusted publishing unsupported"; exit 1
           fi
 
+      - name: Require a passing CI run on this commit, against the lowest and the latest framework versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name="${{ steps.tag.outputs.name }}"
+          run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --event push --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          if [ -z "$run_id" ]; then
+            echo "No CI run for $GITHUB_SHA: push the commit to main before the tag"; exit 1
+          fi
+          echo "Waiting for CI run $run_id"
+          gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --interval 60 > /dev/null || true
+          ok=1
+          for core in $(node scripts/extension-core-versions.cjs "$name" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log(JSON.parse(d).join(' ')))"); do
+            job="$name on wildflowerjs@$core"
+            result="$(gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --json jobs --jq ".jobs[] | select(.name == \"$job\") | .conclusion")"
+            echo "$job: ${result:-no such job}"
+            [ "$result" = "success" ] || ok=0
+          done
+          if [ "$ok" != 1 ]; then
+            echo "CI run $run_id did not pass for $name on every framework version above. Fix it, or re-run all of its jobs (a framework version published after the run needs its plan made again), then re-run this workflow."; exit 1
+          fi
+
       - run: npm ci
-      # Google Chrome too: Kinetic's suite runs in it (WILDFLOWER_BROWSER_CHANNEL),
-      # the browser Kinetic renders in. Linux Chromium has no AAC encoder.
-      - run: npx playwright install --with-deps chromium chrome
 
       - name: Build (vendored rollup + terser, SHA-512 pinned)
         run: npm run fetch-tools && node scripts/build-extension.cjs "${{ steps.tag.outputs.name }}"
-
-      - name: Test against every framework version the range allows (lowest and latest)
-        env:
-          WILDFLOWER_BROWSER_CHANNEL: chrome
-        run: |
-          for core in $(node scripts/extension-core-versions.cjs "${{ steps.tag.outputs.name }}" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log(JSON.parse(d).join(' ')))"); do
-            echo "== wildflowerjs@$core"
-            npm install --no-save "wildflowerjs@$core"
-            node scripts/test-extension.cjs "${{ steps.tag.outputs.name }}" --core-dir node_modules/wildflowerjs/dist
-          done
 
       - name: Publish to npm (OIDC, provenance generated automatically)
         working-directory: packages/${{ steps.tag.outputs.name }}
