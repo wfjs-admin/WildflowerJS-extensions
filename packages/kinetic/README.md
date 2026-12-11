@@ -15,18 +15,29 @@ Kinetic is HyperFrames-compatible, so the same page also renders through
 script tag added. HyperFrames is by HeyGen, and Kinetic is not affiliated
 with HeyGen.
 
-Status: in development, not published.
-
-Reference: https://kinetic.wildflowerjs.com/docs/reference/. Error codes:
-https://www.wildflowerjs.com/docs/error-codes/.
+- A first video: https://kinetic.wildflowerjs.com/docs/first-video/
+- Layers: https://kinetic.wildflowerjs.com/docs/layers/
+- Reference: https://kinetic.wildflowerjs.com/docs/reference/
+- Error codes: https://www.wildflowerjs.com/docs/error-codes/
 
 ## Use
 
 Serve `dist/kinetic.wf.min.js` (or `dist/kinetic.wf.js`, the development
 build) and load it after the framework, before the page's own scripts. On
-npm the package is `@wildflowerjs/kinetic`. Serve `dist/kinetic.tools.js`
-and `dist/kinetic.tools.min.js` beside it: `check()` with its passes and
-`render.batch()` load them from there.
+npm the package is `@wildflowerjs/kinetic`. It is loaded with a script tag
+and has no module build to `import`.
+
+The package has three files in `dist/`, each as a development build and a
+`.min.js` build:
+
+- `kinetic.wf.js` is Kinetic itself, and every page loads it.
+- `kinetic.tools.js` holds the passes of `check()` and `render.batch()`.
+  Kinetic loads it when `check()` is given a pass or `render.batch()` is
+  called, so serve both builds beside `kinetic.wf.js`. The page needs no
+  script tag for it.
+- `kinetic.25d.js` draws solid layers, which are lit 3D shapes drawn as SVG
+  paths. A page with a solid layer loads it in its own script tag after
+  `kinetic.wf.js`.
 
 ```html
 <script defer src="/js/wildflower.lite.min.js"></script>
@@ -36,19 +47,66 @@ and `dist/kinetic.tools.min.js` beside it: `check()` with its passes and
 
 Kinetic settles readiness after `DOMContentLoaded`, when every deferred and
 module script has registered its scenes. A second copy of the file does
-nothing, and development builds say so (KN-102).
+nothing, and development builds say so (KN-102). Loaded before the
+framework, Kinetic installs nothing and prints KN-105.
 
-## A scene
+## A video
 
 The composition is an element with `data-composition-id`, and each scene is
 a component inside it, timed by the clip attributes HyperFrames reads.
 
 ```html
 <div data-composition-id="main" data-start="0" data-duration="6" data-fps="30" data-width="1920" data-height="1080">
-  <div data-component="title" data-start="1" data-duration="3">
-    <h1 data-bind-style="style">Launch</h1>
+  <div class="card" data-component="title" data-start="1" data-duration="3">
+    <h1>Launch</h1>
   </div>
 </div>
+```
+
+The page's CSS sets the video's background, text color, and font, and
+centers the title in the frame.
+
+```css
+[data-composition-id] { position: relative; overflow: hidden; background: #efe8db; color: #26282d; font-family: system-ui, sans-serif; }
+.card { position: absolute; inset: 0; display: grid; place-items: center; }
+.card h1 { margin: 0; font-size: 200px; }
+```
+
+`layers.scene()` gives the scene its layers, a list that says what each
+element does over the clip's seconds. Here the heading rises 40 px on a
+spring and fades in and out.
+
+```js
+wildflower.kinetic.layers.scene('title', {
+  layers: [{
+    id: 'heading', kind: 'html', src: 'h1',
+    place: { translate: [0, { at: [0, 0.6], to: [40, 0], ease: 'spring' }] },
+    look: { opacity: { at: [0, 0.5, 2.5, 3], to: [0, 1, 1, 0] } }
+  }]
+});
+```
+
+There are nine kinds of layer: HTML, SVG, text, Lottie animations, groups
+of layers, a camera, solid shapes, nulls, and paths. Each kind and every
+key is at https://kinetic.wildflowerjs.com/docs/layers/.
+
+Open the page with `?preview` on the URL and a preview bar appears: play,
+scrub, step a frame, check and render. The same render from code:
+
+```js
+const report = await wildflower.kinetic.check({ samples: 30 });   // { ok: true, frames: 180, ... }
+const { blob, frames, ms } = await wildflower.kinetic.render();   // an MP4, with its sound
+```
+
+### A scene in code
+
+A picture no layer can describe is written as a scene in code: `scene()`
+with `keyframes`, `computed`, and `seek(local)`. To write the title this
+way, replace the `<h1>` line in the page above with the first snippet, and
+the `layers.scene()` call with the second.
+
+```html
+<h1 data-bind-style="style">Launch</h1>
 ```
 
 ```js
@@ -60,14 +118,6 @@ wildflower.kinetic.scene('title', {
     }
   }
 });
-```
-
-Open the page with `?preview` on the URL and a preview bar appears: play,
-scrub, step a frame, check and render. The same render from code:
-
-```js
-const report = await wildflower.kinetic.check({ samples: 30 });   // { ok: true, frames: 180, ... }
-const { blob, frames, ms } = await wildflower.kinetic.render();   // an MP4, with its sound
 ```
 
 ## Scenes and time
@@ -141,6 +191,11 @@ store paths by a spring, the same in both modes.
 The demo `www/demos/kinetic-sine/` is the running example.
 
 ## Clips, media and effects
+
+Blur, grain, music, and a clip's fade each have more than one route in
+Kinetic. The Which to use page
+(https://kinetic.wildflowerjs.com/docs/which-to-use/) has a table for each,
+with the route for each case and the default where there is one.
 
 - Transitions: `data-clip-transition` on a clip that overlaps the one before
   makes the overlap a transition, and `data-clip-enter` and `data-clip-exit`

@@ -1040,7 +1040,16 @@ export interface CheckState {
 
 export type CheckReport =
   | ({ ok: true; frames: number; samples: number } & CheckState)
-  | ({ ok: false; reason: 'readiness failed' | 'a seek threw'; frames: number; samples: number } & CheckState)
+  | ({
+    ok: false;
+    reason: 'readiness failed' | 'a seek threw';
+    /** With 'readiness failed': the failure's code, as on the error render() rejects with. */
+    code?: string;
+    /** With 'readiness failed': the failure's where, or its message when it has no code. */
+    where?: string;
+    frames: number;
+    samples: number;
+  } & CheckState)
   | ({ ok: false; frame: number; time: number; element: string; property: string; first: string; second: string } & CheckState);
 
 /** check()'s options beyond the self-test; any of them loads kinetic.tools.js. */
@@ -1104,7 +1113,10 @@ export interface WildflowerKinetic {
   readonly version: string;
   /** The HyperFrames runtime version this build was tested against. */
   readonly compat: { readonly hyperframes: string };
-  /** Registers a component (`wildflower.component`) whose every frame is a function of time. */
+  /**
+   * Registers a component (`wildflower.component`) whose every frame is a function of time.
+   * The framework keeps the first definition registered under a name, so a second call for a name is ignored (KN-106 in development).
+   */
   scene(name: string, definition: SceneDefinition): unknown;
   /**
    * Resolves when frame 0 may be captured: the first scan, fonts, every
@@ -1145,7 +1157,11 @@ export interface WildflowerKinetic {
    * data-fps: KN-206 rejects when a frame's seek lands off the frame's time.
    */
   render: KineticRender;
-  /** Moves the clock: the HyperFrames player's renderSeek when a runtime is on the page, else the store directly. */
+  /**
+   * Moves the clock: the HyperFrames player's renderSeek when a runtime is on the page, else the store directly.
+   * A time below 0 moves it to 0, and a time past the composition's end moves it to the end.
+   * A composition with no duration has no end, and the time is kept as given.
+   */
   seek(seconds: number): void;
   /**
    * Plays: the runtime's player, or the standalone requestAnimationFrame
@@ -2927,7 +2943,10 @@ export interface KineticLayers {
    * data-component names it: its steps given to step(), its finish and
    * shutter to config(), subscribed to the stores it reads, and drawn on
    * each seek and again when a store it reads changes while the clock is
-   * still.
+   * still. It throws KN-161 to KN-167 for a record the check refuses. For a
+   * record the page cannot draw (KN-168 for a src that finds no element),
+   * the scene prints the error once when it starts, and ready(), check() and
+   * render() fail with it.
    */
   scene(name: string, record: LayersRecord, options?: { fns?: LayersFns }): void;
 }

@@ -6,6 +6,12 @@
  * the speaker and the pause mark, which sit outside the root, are never in
  * it. A browser without drawElementImage cannot draw one: the first capture
  * throws KN-201, and every pixel pass after it is skipped with that error.
+ * The pace, the seam, the jumps, the diff and isolate measure the change
+ * from one frame to another, so they take each frame with the shutter off:
+ * one seek a frame in place of one for each of the shutter's samples, which
+ * the figures do not need. The frames, the strip and the lesson's stills
+ * are pictures of the render, and keep the shutter. The contrast measure
+ * turns the shutter and the finish off for its own two captures.
  */
 
 import { rootOf, sizeOf, seekTo } from './shared.js';
@@ -13,12 +19,17 @@ import { rootOf, sizeOf, seekTo } from './shared.js';
 // The captures, with the error that stopped them, once there is one.
 export function createPixels(k) {
   let broken = null;
+  const take = async (t, shutter) => {
+    if (broken) throw broken;
+    try { return await k.render.still(t, shutter); } catch (e) { broken = e; throw e; }
+  };
   return {
     get broken() { return broken; },
-    async still(t) {
-      if (broken) throw broken;
-      try { return await k.render.still(t); } catch (e) { broken = e; throw e; }
-    },
+    // The frame at t as a render draws it.
+    still: take,
+    // The frame with the shutter off, for a pass that measures the change
+    // between frames.
+    plain: (t) => take(t, false),
   };
 }
 
@@ -127,7 +138,7 @@ export async function pacePass(wf, px, dial) {
   const diffs = [], lumas = [], depths = [];
   let prev = null;
   for (let f = 0; f < n; f++) {
-    const d = shrink(await px.still(f / fps), 240), l = luma(d);
+    const d = shrink(await px.plain(f / fps), 240), l = luma(d);
     if (f % Math.max(1, Math.round(fps / 2)) === 0) depths.push(depth(l, d.width, d.height));
     let m = 0; for (const v of l) m += v; lumas.push(m / l.length);
     if (prev) { let c = 0; for (let i = 0; i < l.length; i++) c += Math.abs(l[i] - prev[i]); diffs.push(c / l.length); }
@@ -181,7 +192,7 @@ const isJump = (d, before, after) => d > JUMP_FLOOR && d > JUMP_RATIO * Math.max
 export async function motionPass(wf, px, o) {
   const s = wf.getStore('kinetic'), fps = s.fps, n = Math.max(1, Math.round(s.duration * fps)), last = n - 1;
   const { width } = sizeOf(rootOf());
-  const grab = async (f, w) => { const d = shrink(await px.still(f / fps), w); return { l: luma(d), w: d.width, h: d.height, k: width / d.width }; };
+  const grab = async (f, w) => { const d = shrink(await px.plain(f / fps), w); return { l: luma(d), w: d.width, h: d.height, k: width / d.width }; };
   const pairOf = async (a, b, w) => { const A = await grab(a, w), B = await grab(b, w); return change(A.l, B.l, A.w, A.h, A.k); };
   const out = {};
   let worst = null;   // the pair isolate takes without a diff

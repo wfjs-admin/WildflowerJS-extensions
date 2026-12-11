@@ -465,11 +465,14 @@ export function createRender(clock, fit, audio, readiness, lesson, finishLive) {
   }
   // The preview bar's As Rendered: the frame at t as the file would have it,
   // through the same seeks, shutter and finish, with no encoder and no
-  // sound, as a 2D canvas of the composition's size. Not public.
-  render.still = async function still(t) {
+  // sound, as a 2D canvas of the composition's size. `shutter`, when given,
+  // is used in place of the composition's, as render({ shutter }) takes it:
+  // check() passes false for the passes that compare every frame with the
+  // next, which need one seek a frame. Not public.
+  render.still = async function still(t, shutter) {
     if (running) throw fail(CODES.BAD_CALL, 'render()', __DEV__ && 'a render is running; await the one before starting the next');
     running = true;
-    try { return await run({ audio: false }, self, () => {}, (p) => p, t); } finally { running = false; }
+    try { return await run({ audio: false, shutter }, self, () => {}, (p) => p, t); } finally { running = false; }
   };
   return render;
   async function once(opts) {

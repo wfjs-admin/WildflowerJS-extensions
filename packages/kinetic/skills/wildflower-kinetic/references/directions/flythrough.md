@@ -63,33 +63,37 @@ brightest step that is still the brand's.
 ## The world
 
 - **Places at three or more depths.** Each place is a cluster of panels,
-  lines and words on layers at their depths (`depth()`), a far layer of
+  lines and words on layers at their depths (the z of each layer's
+  `place.position`), a far layer of
   structure (lit lines, a grid, frames), a middle of panels and the word, and
   now and then a near piece passing. Three depths turned together read as a
   place; one flat card turned reads as a slide.
 - **Panels are lit**: a fill in the hue with a gradient within its own steps
   toward the light, rounded corners, and a glow of their own color
-  (`box-shadow: 0 0 80px <hue>`). Lit lines are 4 to 6 px with an 18 to 24 px
-  glow. Every glow is something the world explains: a lit panel, a line, a
-  word, never a soft disc on its own.
+  (`filter: drop-shadow(0 0 40px <hue>)` on an element inside the layer's
+  element, never a `box-shadow`, which a render of a camera's world draws
+  wrong). Lit lines are 4 to 6 px with a `drop-shadow` of 9 to 12 px, set
+  the same way. Every glow is something the world explains: a lit panel, a
+  line, a word, never a soft disc on its own.
 - **Places stand apart in space**, a frame or more apart in x, y or z, so the
   camera travels between them. Lay out the whole world first, in one
   coordinate system, and write each place's position in the plan.
 - **Depth of field.** The plane the camera is looking at is sharp; nearer and
-  farther layers blur with their distance from it (a `filter: blur()` on
-  each layer, in px, set in `seek()`), and a rack focus between them is a
-  beat.
+  farther layers blur with their distance from it (each layer's
+  `look.blur: { focus: { depth, max } }`), and a rack focus between them
+  (the camera's `focus`) is a beat.
 
 ## Type
 
-- **A heavy grotesque, very large**, one to three words a place: Archivo
-  900 or Bricolage Grotesque 800, tight tracking.
+- **A heavy grotesque, very large**, one to three words a place, with tight
+  tracking. Archivo 900 and Bricolage Grotesque 800 are tested choices, and
+  any other heavy grotesque on Google Fonts also works (`style.md`, "Type").
 - **White on the ground**; a hue for the one cue word. On a field of a hue,
   the type is in the ground's color, except on the violet or the blue, which
   take white.
-- **A word is a plane in the world.** The camera reaches it and settles; it
-  holds for the reading floor while the layers around it keep drifting; then
-  the camera leaves. A word that passes on purpose is marked in the plan.
+- **A word is a plane in the world.** The camera reaches it and keeps
+  pushing slowly at it for the reading floor; then the camera leaves. A word
+  that passes on purpose is marked in the plan.
 - **No word in a color that crosses it** during a move (`../directions.md`,
   "Words keep their own color").
 
@@ -97,41 +101,45 @@ brightest step that is still the brand's.
 
 - **The camera moves in most frames.** Things in a place move little: a
   panel lands, a line draws, a word types. The energy is the camera's.
-- **Fast in, long settle**: every move a three-key `interpolate()` on the
-  `'smooth'` ease, full speed by about 0.2 s, settled by about 0.6 s.
+- **Fast in, long settle**: every move takes `ease: 'attack'`, at full speed
+  by about a quarter of its length and settling over the rest: a move of
+  0.8 s is at full speed by about 0.2 s.
 - **A hold keeps pushing**: a slow push or truck of about 5% of the frame a
-  second through every hold, so no frame is dead.
+  second through every hold (the move's `drift`), so no frame is dead. At a
+  word the push is straight at it, and the move stops short of the word by
+  the distance the drift covers in the hold, so the word reaches its
+  laid-out size as the hold ends (`../directions.md`, "Nothing in motion
+  stops partway").
 - **Tilt and roll a few degrees with the move**, the whole world turning as
   a group: three panels turned together, with a rack focus between them,
   read as a place.
 - **Magnified layers drawn finer.** A layer the camera brings close while it
   is turned gets `depth(z, { detail, camera: cameraAt(t, tracks) })` (`api.md`,
-  "Camera").
+  "Camera"). A scene in code calls it; a layer has no key for it, so a shot
+  that needs it is written in code.
 - **Moves on the music**: a move's attack starts on a beat, and a whip's cut
   lands on a hit. A stop in the track is met by a move timed to end on it,
   never by freezing one partway (`../directions.md`, "Nothing in motion
   stops partway").
 
 ```javascript
-const { scene, camera, cameraAt, depth, interpolate } = wildflower.kinetic;
-const P = 1000;
-
 // Two places 2600 px apart; a whip between them on the beat at 2.4 s.
-const tracks = (t) => ({
-    x: interpolate(t, [2.4, 2.62, 3.6], [0, 1300, 2600], { ease: 'smooth' }),
-    tilt: -4 * Math.sin(Math.min(1, t / 6) * Math.PI),
-});
-
-scene('world', {
-    init() {
-        this.world = this.element.querySelector('.world');
-        this.panels = this.element.querySelector('.panels');   // a layer 100% of the world
-    },
-    seek(t) {
-        const tr = tracks(t), at = cameraAt(t, tr);
-        Object.assign(this.panels.style, depth(-300, { perspective: P, detail: 2, camera: at }));
-        Object.assign(this.world.style, camera(t, tr, { perspective: P }));
-    },
+// drift: 50 pushes in along z at 50 px a second through each hold, and each
+// move stops 120 px short, so a word ends a hold of 2.4 s at its laid-out
+// size. The clip's .world holds the four elements (api.md, "Solids, cameras
+// and paths as layers").
+wildflower.kinetic.layers.scene('world', {
+    layers: [
+        { id: 'cam', kind: 'camera', perspective: 1000,
+          moves: [
+              { to: { x: 0, z: -120 }, drift: 50 },
+              { t: 2.4, d: 0.5, to: { x: 2600, z: -120 }, ease: 'attack', kick: { roll: -3 }, drift: 50 },
+          ] },
+        { id: 'panelA', kind: 'html', src: '.a', band: 'world', size: [520, 700], place: { position: [520, 0, -300] } },
+        { id: 'one', kind: 'html', src: '.one', band: 'world', size: [900, 260], place: { position: [-260, 0, 0] } },
+        { id: 'panelB', kind: 'html', src: '.b', band: 'world', size: [520, 700], place: { position: [3120, 0, -300] } },
+        { id: 'two', kind: 'html', src: '.two', band: 'world', size: [900, 260], place: { position: [2340, 0, 0] } },
+    ],
 });
 ```
 

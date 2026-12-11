@@ -23,6 +23,8 @@ export const CODES = {
   LOADED_TWICE:  'KN-102',   // the extension file was loaded a second time
   NO_TOOLS:      'KN-103',   // check() with a tool's option, or render.batch(), could not load kinetic.tools.js (rejected, every build)
   BATCH:         'KN-104',   // render.batch(): a row's frame did not get ready in time or failed with no code of its own, or its file could not be read back or saved (rejected by kinetic.tools.js); a batch frame's name that holds no row (development warning)
+  NO_FRAMEWORK:  'KN-105',   // a file ran on a page without what it extends: kinetic.wf.js without the framework, kinetic.25d.js or kinetic.tools.js without kinetic.wf.js (printed, every build)
+  SCENE_TAKEN:   'KN-106',   // a scene started from an earlier definition of its name: a later scene() or layers.scene() call for the name was ignored
   NO_DURATION:   'KN-110',   // the composition root has no data-duration
   NO_TIMELINE:   'KN-111',   // the HyperFrames runtime is on the page, and the root has neither data-no-timeline nor a registered timeline
   NO_TIMING:     'KN-112',   // a scene element has no timing ancestor; local equals time

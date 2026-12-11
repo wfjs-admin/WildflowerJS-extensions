@@ -42,7 +42,8 @@
  *   //   ready: 'true', errors: 0 }
  *
  * It does not see a binding that resolves to nothing, an empty list, or a
- * scene that never registered: each of those is the same on every seek.
+ * clip whose scene was never defined (a misspelled name): each of those is
+ * the same on every seek. A scene() call that threw is seen, by readiness.
  *
  * Seeks go the way a render's do: through the runtime's player and its
  * barrier when one is on the page, else through the clock. A playing clock

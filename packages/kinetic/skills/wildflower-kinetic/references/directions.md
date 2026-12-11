@@ -118,8 +118,10 @@ and a generated piece does not do unless told.
   shot of 2.5 s), the front layer faster, and one or two small things keep a
   loop (a star turns, a ring revolves). Slower than that, the measure and the
   eye both read the shot as still: a 3% creep over a shot does not count.
-  The type does not travel: it holds its place while it is read, and the
-  layers move around it. This relaxes `craft.md`'s "Nothing moves for
+  The type does not slide across the frame while it is read. Under a camera
+  the hold is a slow push straight at the word, so the word grows about its
+  own center; with no camera the type holds its place and the layers move
+  around it. This relaxes `craft.md`'s "Nothing moves for
   decoration" for these pieces; the hero still holds its place in the
   composition.
 - **Value carries the rhythm.** Light and dark grounds alternate, and the
@@ -300,9 +302,11 @@ reels and five studies.)
   hold hands its speed to the hold's drift instead of settling to zero
   first. A move frozen for even a few frames, as on a short stop in the
   track, reads as a stutter. The end is the other way round: a settle
-  reaches its value at a set time and holds dead still, never creeping
-  toward it, because text under a camera moving a fraction of a pixel a
-  frame snaps a whole pixel at a time.
+  reaches its value at a set time, never creeping toward it. Type under a
+  slow push stutters unless the browser keeps it as one drawing: give the
+  word's element `will-change: transform` and lay it out at the size the
+  push ends on, so it is only ever scaled down. Scaled above its laid-out
+  size, the kept drawing blurs.
 - **Few big layers on screen at once.** When the camera pulls back over
   many places, the large layers behind them (grids, grounds) all redraw
   every frame, and in the browser the cards in front tear for a frame. Give
@@ -331,7 +335,12 @@ frames near still, the snaps
 a minute, the longest stretch near still (the end card aside), the
 brightness range, the share of each frame in smooth ramps (light and
 shading) and the tones each frame uses, each beside the dial's target,
-listing each one that misses in `r.pace.misses`. Fix every miss before rendering: more scene
+listing each one that misses in `r.pace.misses`. The brightness range is
+the 95th percentile of the frames' mean brightness (0 to 255) less the 5th.
+To meet the target, light grounds fill more than a twentieth of the piece,
+dark grounds more than a twentieth, and the two sit at least the target
+apart in mean brightness ("Value carries the rhythm"). A flash shorter than
+a twentieth, or bright accents on one dark ground, barely moves it. Fix every miss before rendering: more scene
 changes, shorter holds, faster drift, denser shots, a darker ground, light
 and shading, layers. Never meet a target with clutter (accents, soft discs,
 particles added for the number): the measure counts change, and the eye

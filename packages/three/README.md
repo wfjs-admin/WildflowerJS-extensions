@@ -6,6 +6,8 @@ arrays to instanced meshes, and the entity under the pointer, the one
 selected, the canvas size and the frame cost are store state you can bind in
 markup like any other.
 
+Documentation: https://www.wildflowerjs.com/docs/three/
+
 ## Use
 
 Serve `dist/three.wf.min.js` (or `dist/three.wf.js`, the development build)

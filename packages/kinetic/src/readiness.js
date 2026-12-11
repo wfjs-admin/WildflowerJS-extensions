@@ -33,7 +33,9 @@
  * clips, scenes and queries are the ones on the page at that run, so a
  * source taken off the page fails nothing. Failures: a query that ended in
  * error (KN-131), a waitFor name that is no query (KN-133), an input that
- * fails its type or validator (KN-130, in any scene on the page), an audio
+ * fails its type or validator (KN-130, in any scene on the page), a scene()
+ * or layers.scene() call that threw, for a scene an element on the page
+ * names as its component (the error the call threw), an audio
  * clip's file that fails to load or decode (KN-135), a footage clip's file
  * that fails, or a footage clip with no source (KN-138), a luma map that
  * fails (KN-117), a Lottie animation that fires data_failed (KN-180), an
@@ -202,6 +204,8 @@ export function createReadiness(wf, clock, scenes, clips, fit, audio, footage, e
     const waits = [picture, picture.then(() => audio.load(failed), () => audio.load(failed, footage.failed)), extra()];
     const input = scenes.validateLive();
     if (input) waits.push(Promise.reject(input));
+    const call = scenes.unregistered();
+    if (call) waits.push(Promise.reject(call));
     if (document.fonts && document.fonts.ready) waits.push(document.fonts.ready);
     if (hasQueries()) {
       for (const [sceneName, names] of scenes.waitFor()) {

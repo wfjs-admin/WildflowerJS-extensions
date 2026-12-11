@@ -8,7 +8,8 @@
  */
 // layers(record, options):
 //   target, canvas: the solids stage's SVG group and its grain canvas (records with solids);
-//   root: the element whose `src` selectors find a record's HTML and SVG layers, and whose `.world` the camera moves.
+//   root: the element whose `src` selectors find a record's HTML and SVG layers, and whose `.world` the camera moves
+//     (a scene's camera moves the `.world` in its own clip when the clip has one).
 // Time inside a record is in seconds, or in frames with unit: 'frame'.
 //
 // Values. A field holds one of:
@@ -27,8 +28,10 @@
 import { fail as knFail, warn } from './diagnostics.js';
 import { isLength } from './motion.js';
 
-// wf is the framework; K is Kinetic's public object, which the runtime draws with.
-export function createLayers(wf, K) {
+// wf is the framework; K is Kinetic's public object, which the runtime draws with; failedCall(name, error) keeps the
+// error of a layers.scene() call that threw, and failedDraw(element, error) that of a scene whose record could not
+// be drawn on its page, or clears it with null (scene.js).
+export function createLayers(wf, K, failedCall, failedDraw) {
   // A record's errors, each naming the layer and the field: KN-161 to KN-169.
   const CODES = { RECORD: 'KN-161', FIELD: 'KN-162', NAME: 'KN-163', LINK: 'KN-164', VALUE: 'KN-165', FUNCTION: 'KN-166', ORDER: 'KN-167', ELEMENT: 'KN-168', LOOP: 'KN-169', CALL: 'KN-100' };
   const fail = (code, where, what) => knFail(code, 'layers: ' + where, what);
@@ -902,7 +905,7 @@ export function createLayers(wf, K) {
 
     // ---- HTML and SVG layers, and cameras ----
     function domPart() {
-      const rootEl = opts.root, worldEl = rootEl.querySelector('.world');
+      const rootEl = opts.root;
       // Every element a src selector finds (a class can name several).
       // A repeated comp's copies: each a clone of its container's <template>, in order; a copy's layers look inside it.
       // Where a scope's selectors look: a repeated copy's own element; at the top, the scene's clip, then the whole
@@ -916,6 +919,8 @@ export function createLayers(wf, K) {
         const all = beside(rootEl, sel);
         return one ? all[0] || null : all;
       };
+      // The world a camera moves: the one in the scene's clip, then one beside the clip, then the composition's first.
+      const worldEl = within(null, '.world', true) || rootEl.querySelector('.world');
       for (const s of scopes) if (s.copy) {
         const box = within(s.parent, s.copy.src, true);
         const tpl = box && box.querySelector(':scope > template');
@@ -1451,7 +1456,7 @@ export function createLayers(wf, K) {
         const tracks = { x: m.x || 0, y: m.y || 0, z: m.z || 0, pan: m.pan || 0, tilt: m.tilt || 0, roll: m.roll || 0 };
         const P = cam ? cam.P : 1000;
         const focus = cam && cam.node.rec.focus !== undefined ? value(cam.node.rec.focus, cam.node.scope, when(cam.node, F).t) : 0;
-        // The composition's world is moved by a record with cameras; one without leaves it to the record that has them.
+        // The world is moved by a record with cameras; one without leaves it to the record that has them.
         if (worldEl && cams.length) Object.assign(worldEl.style, K.camera(t, tracks, { perspective: P }));
         // Each path's head, and its progress along each stop, before anything that reads them.
         for (const p of paths) {
@@ -1651,6 +1656,15 @@ export function createLayers(wf, K) {
   // record: subscribed to the stores it reads, with a Kinetic `follow` for each follower in it, drawn on each seek and
   // again when a store it reads changes while the clock is still (a learner's slider, a choice).
   layers.scene = function (name, record, o = {}) {
+    // A call that throws is kept for readiness, as scene()'s is.
+    try { define(name, record, o); } catch (e) { failedCall(name, e); throw e; }
+  };
+  function define(name, record, o) {
+    // What the check can tell without the page is thrown here, by the call: the record's keys, its layers' kinds
+    // and fields, and the functions it names. An id, a size and a duration stand in for the ones the record leaves
+    // to the page, which are checked with the page's own when the scene starts.
+    const whole = isObj(record) ? Object.assign({ id: 'scene', size: [1, 1], duration: 1 }, record) : record;
+    check(whole, o || {});
     for (const id in record.steps || {}) K.step(id, record.steps[id]);
     // The composition's own settings: the finishing pass (shown live, and on every rendered frame) and the shutter.
     if (record.finish !== undefined || record.shutter !== undefined) {
@@ -1690,8 +1704,16 @@ export function createLayers(wf, K) {
         const at = this.element.getAttribute('data-start');
         let clipStart = 0;
         if (at !== null && at.trim() !== '') { try { clipStart = isFinite(+at) ? +at : K.timeOf(at); } catch (e) { clipStart = 0; } }
-        // A record the check refuses throws here once, and again at every seek, so check() and render() see it.
-        const build = () => { try { return layers(full, Object.assign({ root, clip: this.element, clipStart, scene: this, follows }, o)); } catch (e) { this.failed = e; throw e; } };
+        // The record's drawing on this page, or null when it cannot be made (a src that finds no element, a size
+        // neither the record nor the root gives). The error is then the scene's failure: reported once, and what
+        // readiness fails with, so check() and render() do; the scene draws nothing until a build succeeds.
+        const build = () => {
+          let comp = null, error = null;
+          try { comp = layers(full, Object.assign({ root, clip: this.element, clipStart, scene: this, follows }, o)); } catch (e) { error = e; }
+          if (error || this.failed) failedDraw(this.element, error);
+          this.failed = error;
+          return comp;
+        };
         // A store path the record reads changed (the learner's slider, a choice): drawn again at the clock's time, so
         // the picture answers the learner while the lesson holds.
         // At the scene's own time (seek is handed its clip's local time), so a clip that starts late redraws in place.
@@ -1705,14 +1727,14 @@ export function createLayers(wf, K) {
         // rows land, since the clock's first seek comes before them and a seek to the same time does not run the
         // scene again. Any other is built now. It is built again when the rows change, so the copies of a repeat
         // over them match the data its links read, and left as it is when a refresh brings the same rows (kept
-        // as text, to compare).
+        // as text, to compare), a build that failed with those rows included.
         // What the scene follows, each as the function that stops it, for destroy().
         const offs = this.offs = [], keep = (off) => { if (typeof off === 'function') offs.push(off); };
         if (record.queries && record.queries.length) {
           const rowsNow = () => JSON.stringify(record.queries.map((q) => wf.getQuery(q).rows));
           this.build = () => { this.rows = rowsNow(); return build(); };
           const land = () => {
-            if (!this.build || !loaded() || (this.comp && rowsNow() === this.rows)) return;
+            if (!this.build || !loaded() || ((this.comp || this.failed) && rowsNow() === this.rows)) return;
             if (this.comp) { this.comp.dispose(); this.comp = null; }
             this.comp = this.build();
             redraw();
@@ -1735,7 +1757,7 @@ export function createLayers(wf, K) {
         this.comp = this.build = null;
       },
       seek(t) {
-        if (this.failed) throw this.failed;
+        if (this.failed) return;
         if (!this.comp && this.build && loaded()) this.comp = this.build();
         if (this.comp) this.comp.seek(t);
       },
@@ -1750,7 +1772,7 @@ export function createLayers(wf, K) {
       def.follow = follow;
     }
     K.scene(name, def);
-  };
+  }
 
   return layers;
 }

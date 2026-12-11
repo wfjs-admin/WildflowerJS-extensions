@@ -176,6 +176,43 @@ describe(`layers.scene() and its clip's life (${BUILD} extension, ${CORE_TIER} c
     expect(labels()).toEqual(['Coal']);
   });
 
+  // Rows the record cannot be drawn from (a row with a field named i, which a copy reads as its index) fail the
+  // scene: the error is printed once, whatever seeks and refreshes follow, and readiness fails with it. Rows that
+  // change build the scene again, and readiness then passes.
+  it("a scene its query's rows cannot build is printed once, and built when the rows change", async ({ skip }) => {
+    const { wf } = await load();
+    if (!wf.features || wf.features.query === false) skip();
+    const q = uniqueName('q');
+    let rows = [{ label: 'Wind', i: 3 }];
+    wf.query(q, { from: () => Promise.resolve(rows.map((r) => Object.assign({}, r))) });
+    const name = uniqueName('scene');
+    wf.kinetic.layers.scene(name, {
+      queries: [q],
+      comps: { row: { layers: [{ id: 'l', kind: 'html', src: 'b', content: { text: { from: 'params.label' } } }] } },
+      layers: [{ id: 'rows', kind: 'comp', comp: 'row', src: '.rows', repeat: { over: q + '.rows' } }],
+    });
+    const errors = [], was = console.error;
+    console.error = (...a) => { errors.push(a.map(String).join(' ')); };
+    let host, rejected = null;
+    try {
+      host = await mount(clip(name, '<div class="rows"><template><p><b></b></p></template></div>', uniqueName('life8')));
+      cleanup.push(host);
+      await wf.kinetic.ready().catch((e) => { rejected = e; });
+      await wf.kinetic.seek(0.5);
+      await wf.getQuery(q).refresh(); await tick(30);
+      await wf.kinetic.seek(0.6);
+      expect(rejected && rejected.code).toBe('KN-162');
+      expect(host.firstElementChild.getAttribute('data-kinetic-ready')).toBe('failed');
+      expect(errors.filter((e) => e.includes('[KN-162]')), errors.join(' | ')).toHaveLength(1);
+      rows = [{ label: 'Wind' }];
+      await wf.getQuery(q).refresh(); await tick(30);
+      await wf.kinetic.seek(0.7);
+    } finally { console.error = was; }
+    expect([...host.querySelectorAll('.rows p')].map((p) => p.textContent)).toEqual(['Wind']);
+    await wf.kinetic.ready();
+    expect(host.firstElementChild.getAttribute('data-kinetic-ready')).toBe('true');
+  });
+
   it('a clip built again on the same elements has its copies once', async () => {
     const { wf } = await load();
     const name = uniqueName('scene');

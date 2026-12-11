@@ -3,7 +3,7 @@
  * writes to the page at a seek.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { load, mount, uniqueName, tone, wavUrl, captureWarnings, BUILD, CORE_TIER } from './helpers.js';
+import { load, mount, uniqueName, tone, wavUrl, captureWarnings, expectKN, BUILD, CORE_TIER } from './helpers.js';
 
 const cleanup = [];
 afterEach(async () => {
@@ -252,6 +252,39 @@ describe(`layers.scene() (${BUILD} extension, ${CORE_TIER} core)`, () => {
     expect(host.querySelector('.world').style.transform).toBe(probe.style.transform);
   });
 
+  it("a camera moves the world inside its own clip, and each clip's camera moves its own", async () => {
+    const { wf } = await load();
+    const a = uniqueName('cam'), b = uniqueName('cam');
+    wf.kinetic.layers.scene(a, { layers: [{ id: 'cam', kind: 'camera', perspective: 900, moves: [{ to: { x: -40 } }] }] });
+    wf.kinetic.layers.scene(b, { layers: [{ id: 'cam', kind: 'camera', perspective: 700, moves: [{ to: { x: 25 } }] }] });
+    const host = await mount(`<div data-composition-id="${uniqueName('lyc')}" data-start="0" data-duration="2" data-width="100" data-height="100"><div class="one" data-component="${a}" data-start="0" data-duration="2"><div class="world"></div></div><div class="two" data-component="${b}" data-start="0" data-duration="2"><div class="world"></div></div></div>`);
+    cleanup.push(host);
+    await wf.kinetic.ready();
+    await wf.kinetic.seek(1);
+    const styleOf = (x, perspective) => {
+      const probe = document.createElement('i');
+      probe.style.transform = wf.kinetic.camera(1, { x, y: 0, z: 0, pan: 0, tilt: 0, roll: 0 }, { perspective }).transform;
+      return probe.style.transform;
+    };
+    expect(host.querySelector('.one .world').style.transform).toBe(styleOf(-40, 900));
+    expect(host.querySelector('.two .world').style.transform).toBe(styleOf(25, 700));
+  });
+
+  it("a camera in a clip with no world of its own moves the composition's, with another clip's world left alone", async () => {
+    const { wf } = await load();
+    const a = uniqueName('cam'), b = uniqueName('flat');
+    wf.kinetic.layers.scene(a, { layers: [{ id: 'cam', kind: 'camera', perspective: 900, moves: [{ to: { x: -40 } }] }] });
+    wf.kinetic.layers.scene(b, { layers: [{ id: 'x', kind: 'html', src: '.x', look: { opacity: 0.5 } }] });
+    const host = await mount(`<div data-composition-id="${uniqueName('lyc')}" data-start="0" data-duration="2" data-width="100" data-height="100"><div class="two" data-component="${b}" data-start="0" data-duration="2"><div class="world"><i class="x"></i></div></div><div class="shared world"></div><div data-component="${a}" data-start="0" data-duration="2"></div></div>`);
+    cleanup.push(host);
+    await wf.kinetic.ready();
+    await wf.kinetic.seek(1);
+    const probe = document.createElement('i');
+    probe.style.transform = wf.kinetic.camera(1, { x: -40, y: 0, z: 0, pan: 0, tilt: 0, roll: 0 }, { perspective: 900 }).transform;
+    expect(host.querySelector('.shared').style.transform).toBe(probe.style.transform);
+    expect(host.querySelector('.two .world').style.transform).toBe('');
+  });
+
   it('a layer in the world takes look.style, each property a value at the layer\'s time', async () => {
     const { wf } = await load();
     const name = uniqueName('world');
@@ -353,21 +386,46 @@ describe(`layers.scene() (${BUILD} extension, ${CORE_TIER} core)`, () => {
     expect(Number(host.querySelector('.sp b').style.opacity)).toBeCloseTo(bin, 3);
   });
 
-  it('a record the check refuses when its scene starts fails check()', async () => {
+  // What the record's check finds without the page is thrown by the call, at the line that wrote the record.
+  it('a record with a wrong key, kind, value or function name throws at the layers.scene() call', async () => {
     const { wf } = await load();
-    const name = uniqueName('scene');
-    wf.kinetic.layers.scene(name, { layrs: [] });
-    const was = console.error, logged = [];
-    console.error = (...a) => { logged.push(a.map(String).join(' ')); };
-    let host, r;
-    try {
-      host = await mount(`<div data-composition-id="ly6" data-start="0" data-duration="1" data-width="100" data-height="100"><div data-component="${name}" data-start="0" data-duration="1"></div></div>`);
-      cleanup.push(host);
-      await wf.kinetic.ready().catch(() => {});
-      r = await wf.kinetic.check({ samples: 2 });
-    } finally { console.error = was; }
-    expect(r.ok).toBe(false);
-    expect(r.firstError || r.code).toMatch(/KN-161/);
+    const call = (record, o) => () => wf.kinetic.layers.scene(uniqueName('scene'), record, o);
+    const html = (more) => ({ layers: [Object.assign({ id: 'a', kind: 'html', src: '.a' }, more)] });
+    expectKN(call({ layrs: [] }), 'KN-161', 'layers: layrs', "'layrs' is not one of the scene's keys");
+    expectKN(call(html({ kind: 'htlm' })), 'KN-161', 'layers: layers.a.kind', 'kind is one of');
+    expectKN(call(html({ look: { opacty: 1 } })), 'KN-162', 'layers: layers.a.look.opacty', "'opacty' is not in a html layer's look");
+    expectKN(call(html({ look: { opacity: { call: 'fade' } } })), 'KN-166', 'layers: layers.0.look.opacity', 'no function of that name was handed over in fns');
+    expectKN(call({ size: 'big', layers: [] }), 'KN-161', 'layers: size', 'size is [width, height] in px');
+    expectKN(call({ duration: 0, layers: [] }), 'KN-161', 'layers: duration', 'duration is a number above 0');
+    expectKN(call(null), 'KN-161', 'layers: the scene', 'the scene is an object');
+    // With the function handed over, and with the size and the duration left to the page, the record is taken.
+    expect(call(html({ look: { opacity: { call: 'fade' } } }), { fns: { fade: () => 1 } })).not.toThrow();
+  });
+
+  // What only the page shows wrong fails the scene when it starts: a src that finds no element, and a size the
+  // record leaves to a root that gives none. The error is printed once, readiness fails with it, so check() does,
+  // and the scene draws nothing, so no seek prints it again.
+  it('a record the page cannot draw is printed once, and fails ready() and check() with its error', async () => {
+    const { wf } = await load();
+    const cases = [
+      { record: { layers: [{ id: 'a', kind: 'html', src: '.missing', look: { opacity: 0.5 } }] }, size: ' data-width="100" data-height="100"', code: 'KN-168', where: 'layers: a', detail: 'src ".missing" finds no element' },
+      { record: { layers: [] }, size: '', code: 'KN-161', where: 'layers: size', detail: 'size is [width, height] in px' },
+    ];
+    for (const c of cases) {
+      const name = uniqueName('scene');
+      wf.kinetic.layers.scene(name, c.record);
+      const was = console.error, logged = [];
+      console.error = (...a) => { logged.push(a.map(String).join(' ')); };
+      let host, rejected = null, r;
+      try {
+        host = await mount(`<div data-composition-id="${uniqueName('ly6')}" data-start="0" data-duration="1" data-fps="10"${c.size}><div data-component="${name}" data-start="0" data-duration="1"></div></div>`);
+        await wf.kinetic.ready().catch((e) => { rejected = e; });
+        r = await wf.kinetic.check({ samples: 10 });
+      } finally { console.error = was; if (host) host.remove(); }
+      expect(logged.filter((l) => l.includes('[' + c.code + ']')), c.code + ': ' + logged.length + ' lines: ' + logged.slice(0, 3).join(' | ')).toHaveLength(1);
+      expectKN(rejected, c.code, c.where, c.detail);
+      expect([r.ok, r.reason, r.code, r.where, r.ready, r.errors], c.code).toEqual([false, 'readiness failed', c.code, c.where, 'failed', 0]);
+    }
   });
 
   it("a preset that leaves out a track keeps that property at rest", async () => {

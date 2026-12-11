@@ -169,6 +169,33 @@ describe(`check() with the pixel passes (${BUILD} extension, ${CORE_TIER} core)`
     expect(p.misses).not.toContain('snaps');
   });
 
+  it('pace and jumps: each frame is one seek with the shutter off, whatever shutter the composition sets, and the figures are the same; frames keep the shutter', async () => {
+    const wf = await tools();
+    const name = uniqueName('scene');
+    // The shutter's angle in the clock store at each seek the scene is drawn for.
+    const angles = [];
+    wf.kinetic.scene(name, { computed: { box() { angles.push(wf.getStore('kinetic').shutter); return { position: 'absolute', top: '35px', width: '20px', height: '20px', background: '#fff', left: (20 + 200 * this.local) + 'px' }; } } });
+    await comp(1, `<div data-component="${name}" style="position:absolute;inset:0"><div data-bind-style="box"></div></div>` + POP);
+    const run = async (opts) => {
+      angles.length = 0;
+      const r = await wf.kinetic.check(Object.assign({ samples: 2 }, opts));
+      expect(r.skipped).toBeUndefined();
+      return { r, seeks: angles.length, blurred: angles.some((a) => a > 0) };
+    };
+    const plain = await run({ pace: 'lively', jumps: true });
+    wf.kinetic.config({ shutter: { angle: 180, samples: 8 } });
+    const set = await run({ pace: 'lively', jumps: true });
+    expect(set.blurred).toBe(false);
+    expect(set.seeks).toBe(plain.seeks);
+    expect(set.r.pace).toEqual(plain.r.pace);
+    expect(set.r.jumps).toEqual(plain.r.jumps);
+    expect(set.r.jumps.length).toBeGreaterThan(0);
+    // The composition's shutter is as it was set, and a frame is drawn with it.
+    expect(wf.kinetic.config().shutter).toEqual({ angle: 180, samples: 8 });
+    const shot = await run({ frames: [0.5] });
+    expect(shot.blurred).toBe(true);
+  });
+
   it("lesson: a still of each step's hold", async () => {
     const wf = await tools();
     const [a, b] = [uniqueName('one'), uniqueName('two')];

@@ -164,6 +164,56 @@ describe(`check (${BUILD} extension, ${CORE_TIER} core)`, () => {
     expect(ok).toEqual({ ok: true, frames: 10, samples: 3, ready: 'true', errors: 0 });
   });
 
+  // A scene() call that throws registers nothing, so its clip on the page
+  // is markup no component draws, the same on every seek.
+  it('a scene() call that threw fails ready() and check() with its error while its clip is on the page', async () => {
+    const { wf } = await load();
+    const name = uniqueName('scene');
+    const bad = () => wf.kinetic.scene(name, { keyframes: { box: { opacity: { at: [0, 1], to: [0, 1], ease: 'sprnig' } } } });
+    const thrown = expectKN(bad, 'KN-121', /.*/);
+    const host = await mount(`<div data-composition-id="c12a" data-start="0" data-duration="1" data-fps="10"><div data-component="${name}" data-start="0"><i data-bind-style="box"></i></div></div>`);
+    cleanup.push(host);
+    const orig = console.error;
+    console.error = () => {};
+    let rejected = null, r;
+    try {
+      await wf.kinetic.ready().catch((e) => { rejected = e; });
+      r = await wf.kinetic.check({ samples: 3 });
+    } finally { console.error = orig; }
+    expect(rejected).toBe(thrown);
+    expect([r.ok, r.reason, r.code, r.ready]).toEqual([false, 'readiness failed', 'KN-121', 'failed']);
+    // The page without the clip has nothing the call was for.
+    host.querySelector('[data-component]').remove();
+    const ok = await wf.kinetic.check({ samples: 3 });
+    expect(ok).toEqual({ ok: true, frames: 10, samples: 3, ready: 'true', errors: 0 });
+  });
+
+  it('a layers.scene() call that threw fails check() with its error while its clip is on the page', async () => {
+    const { wf } = await load();
+    const name = uniqueName('scene');
+    let thrown = null;
+    try { wf.kinetic.layers.scene(name, { shutter: 'fast', layers: [] }); } catch (e) { thrown = e; }
+    expect(thrown && thrown.code).toBe('KN-100');
+    const host = await mount(`<div data-composition-id="c12b" data-start="0" data-duration="1" data-fps="10"><div data-component="${name}" data-start="0"></div></div>`);
+    cleanup.push(host);
+    const orig = console.error;
+    console.error = () => {};
+    let r;
+    try { r = await wf.kinetic.check({ samples: 3 }); } finally { console.error = orig; }
+    expect([r.ok, r.reason, r.code, r.ready]).toEqual([false, 'readiness failed', 'KN-100', 'failed']);
+  });
+
+  it('a scene() call that threw fails nothing once a call for the same name succeeds', async () => {
+    const { wf } = await load();
+    const name = uniqueName('scene');
+    expectKN(() => wf.kinetic.scene(name, { keyframes: { box: { opacity: { at: [0, 1], to: [0, 1], ease: 'sprnig' } } } }), 'KN-121', /.*/);
+    wf.kinetic.scene(name, { keyframes: { box: { opacity: { at: [0, 1], to: [0, 1], ease: 'spring' } } } });
+    const host = await mount(`<div data-composition-id="c12c" data-start="0" data-duration="1" data-fps="10"><div data-component="${name}" data-start="0"><i data-bind-style="box"></i></div></div>`);
+    cleanup.push(host);
+    const r = await wf.kinetic.check({ samples: 3 });
+    expect(r).toEqual({ ok: true, frames: 10, samples: 3, ready: 'true', errors: 0 });
+  });
+
   it('a playing standalone clock is playing again after check(), from the time it had', async () => {
     const { wf } = await load();
     const store = wf.getStore('kinetic');

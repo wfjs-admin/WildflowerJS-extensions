@@ -80,10 +80,12 @@ Times count from the start of the clip the scene is on, markers and beats
 too: a marker at 3 s of the composition is 1 s in a clip that starts at
 2 s.
 
-`layers()` checks the layers when it is called. `layers.scene()` checks them
-when a clip of the scene starts, and gives the error again at each seek, so
-`check()` fails. Each error (KN-161 to KN-169) gives the layer and the field
-and lists what is allowed.
+`layers()` and `layers.scene()` check the layers when they are called, and a
+mistake is thrown by the call. `layers.scene()` finds a mistake only the
+page shows, such as a `src` that finds no element, when a clip of the scene
+starts: it prints the error once, the scene does not draw, and `ready()`,
+`check()`, and `render()` fail with it. Each error (KN-161 to KN-169) gives the layer and
+the field and lists what is allowed.
 
 ## A layer's keys
 
@@ -232,6 +234,46 @@ again.
   (the ribbon for each stretch), `head`, and `look.trim.end`, a track of
   distances or stop names (`'P.start'`, `'P.end'`); other layers read
   `'id.head'` and `'id.P'`.
+
+A camera, its world, and two layers in it:
+
+```html
+<style>
+    .shot, .world { position: absolute; inset: 0; }
+    .card { position: absolute; left: 50%; top: 50%; }   /* a world layer is placed from the world's middle */
+</style>
+
+<div class="shot" data-component="flight" data-start="0" data-duration="5">
+    <div class="world">
+        <div class="card far">Far</div>
+        <div class="card near">Near</div>
+    </div>
+</div>
+```
+
+```javascript
+wildflower.kinetic.layers.scene('flight', {
+    layers: [
+        { id: 'cam', kind: 'camera', perspective: 1000,
+          moves: [
+              { to: { x: 240, y: -60, z: -400 } },                             // where the camera starts
+              { t: 0.5, d: 3, to: { x: 0, y: 0, z: 380 }, lag: { x: 0.4 } },   // a push; x starts 0.4 s later, so the path curves
+          ],
+          focus: { at: [0.5, 3.5], to: [-1400, 0] } },                         // the depth in focus, from the far card to the near one
+        { id: 'far', kind: 'html', src: '.far', band: 'world', size: [520, 300],
+          place: { position: [-520, -200, -1400] }, look: { blur: { focus: { depth: 150, max: 10 } } } },
+        { id: 'near', kind: 'html', src: '.near', band: 'world', size: [360, 220],
+          place: { position: [-120, 40, 0] }, look: { blur: { focus: { depth: 150, max: 10 } } } },
+    ],
+});
+```
+
+`place.position` is in px from the world's middle, with z toward the
+viewer, and `size` sets the element's width and height. The camera's `moves`
+take everything `moves()` does ("Camera"): `ease: 'attack'`, `lag`, `over`,
+`kick`, `swing`, `drift` and `dolly`. A layer's `look.blur: { focus: { depth,
+max } }` is sharp within `depth` px of the camera's `focus` and blurs up to
+`max` px away from it.
 
 ## A scene
 
@@ -1023,10 +1065,12 @@ camera(t, CAM(t));                // CAM(t): { x, y, z, pan, tilt, roll, zoom },
    // call it: camera(t, CAM) with the function itself is KN-100
    // moves add: each adds (its to - where the moves before have the camera as it lands) x its progress, so moves that
    // overlap blend, a lagged key keeps moving with the move before, and each lands on its to at t + d (+ its lag) and
-   // holds dead still; keys left out keep their value. d default 0.8; ease default 'power2.inOut', 'attack' = fast in,
-   // long settle; over: { key: 0.04 } 4% past the mark and back; kick (pan, tilt, roll, deg) and swing (positions, px)
-   // add and return to 0; drift px/s (a number is z) rises over its move, holds, and falls away over the next, which
-   // counts it, so the next to is still exact; dolly: true or the plane's z
+   // holds dead still (a drift keeps it going); keys left out keep their value. d default 0.8; ease default
+   // 'power2.inOut', 'attack' = fast in, long settle; over: { key: 0.04 } 4% past the mark and back; kick (pan, tilt,
+   // roll, deg) and swing (positions, px) add and return to 0; drift px/s (a number is z) rises over its move, which
+   // still lands on its to, then carries the camera on at that rate until the next move's t (15 px/s for 6 s ends
+   // 90 px past, so set that to 90 px short for the camera to end there), and falls away over the next move, which
+   // counts it, so the next to is still exact; a drift on the last move never stops; dolly: true or the plane's z
    // to: { eye, at, roll, zoom } is a look: the eye and the target move (their keys 'eye.x' … 'at.z' for lag, over
    // and swing), and the camera looks; to: (t) => camera numbers is a shot followed for d s, joined over blend s
    // (0.4), handed on at its speed; make the moves after anything the function measures (fonts, layout)

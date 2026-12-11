@@ -171,9 +171,10 @@ spacing: `back() { return 'translate(' + ((this.local * 120) % 200 - 200) +
 ## Type
 
 - **One face, one to three words a shot**, in ink on a light ground and in
-  the ground's color on the deep ground. Rounded or soft faces suit it:
-  Bricolage Grotesque, Fredoka, Besley, DM Serif Display, each with its own
-  pairing for small text (`style.md`, "Type").
+  the ground's color on the deep ground. Rounded or soft faces suit it.
+  Bricolage Grotesque, Fredoka, Besley, and DM Serif Display are tested,
+  each with its own pairing for small text (`style.md`, "Type"), and any
+  other rounded or soft face on Google Fonts also works.
 - **The type sits in the field's calmest part**, never over a pattern field
   without a block of flat ground under it.
 - Letters may arrive as shapes do, growing from their baseline with the

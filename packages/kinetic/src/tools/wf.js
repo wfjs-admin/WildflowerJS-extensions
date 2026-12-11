@@ -201,5 +201,5 @@ export function createTools(wf) {
 
 const wf = self.wildflower;
 const kinetic = wf && wf.kinetic;
-if (!kinetic) console.error('[KN-100] kinetic.tools.js: wildflower.kinetic is not on the page; load kinetic.wf.js before kinetic.tools.js');
+if (!kinetic) console.error('[KN-105] kinetic.tools.js: wildflower.kinetic is not on the page; load kinetic.wf.js before kinetic.tools.js');
 else if (!kinetic.tools) kinetic.tools = createTools(wf);

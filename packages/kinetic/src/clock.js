@@ -496,6 +496,9 @@ export function createClock(wf) {
   function seek(t) {
     if (typeof t !== 'number' || !Number.isFinite(t)) throw fail(CODES.BAD_CALL, 'seek(time)', __DEV__ && 'time is a number of seconds, not ' + show(t));
     until = null;
+    // A time past the end is the end, when the composition has a length.
+    resolveComposition();
+    if (store.duration > 0 && t > store.duration) t = store.duration;
     const p = player();
     if (p && typeof p.renderSeek === 'function') { stopLoop(); p.renderSeek(t); return; }
     stopStandalone();

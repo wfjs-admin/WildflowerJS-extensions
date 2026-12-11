@@ -4,6 +4,65 @@ Notable changes to Kinetic (`@wildflowerjs/kinetic`). The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-11
+
+### Added
+
+- KN-105 is printed on every build when `kinetic.wf.js` runs on a page
+  without the framework, for example when its script tag comes before the
+  framework's.
+- KN-106 is a development warning for a scene defined more than once,
+  printed once per name when the scene's element starts. The earlier
+  definition stays in use, and a later `scene()` or `layers.scene()` call
+  for the name is ignored.
+
+### Changed
+
+- Kinetic 0.3.1 is the version to use with WildflowerJS 1.5.10 and later,
+  where a component's `beforeUpdate` and `onUpdate` also run when a store it
+  reads is written. A scene's own `beforeUpdate` and `onUpdate` still run only
+  for a write to the scene's own state, and `seek(local)` runs once for a
+  seek. On 1.5.10, Kinetic 0.3.0 calls `seek(local)` twice for a seek while
+  the clock is paused.
+- `layers.scene()` checks its object at the call and throws KN-161 to KN-167
+  there. Previously the check ran when the scene started on its clip.
+- `kinetic.25d.js` and `kinetic.tools.js` print KN-105 when loaded on a page
+  without `kinetic.wf.js`. Previously the line carried KN-100.
+- The package sets its `unpkg` and `jsdelivr` fields to
+  `dist/kinetic.wf.min.js`, so `unpkg.com/@wildflowerjs/kinetic` serves the
+  minified build.
+  Previously unpkg served the development build at that address.
+- `seek()` moves the clock to the composition's end when given a time past
+  it. Previously, on a page without the HyperFrames runtime, the store's
+  `time` and `frame` kept the time given.
+- `check()` draws the frames for `pace`, `seam`, `jumps`, `diff`, and
+  `isolate` with the shutter off, one seek a frame. Previously each of those
+  frames took every sample of the composition's shutter, so a `pace` check on
+  a composition with a 32-sample shutter took about 30 times as long.
+  `frames`, `strip`, and a lesson's stills still draw each frame with the
+  shutter.
+
+### Fixed
+
+- A `scene()` or `layers.scene()` call that throws now fails `ready()`,
+  `check()`, and `render()` with the error it threw, when an element on the
+  page has that scene's name in `data-component`. Previously `check()`
+  returned `ok: true` and `render()` wrote the file with the clip undrawn.
+- A `layers.scene()` scene that cannot draw its object on the page, such as
+  one whose `src` finds no element, prints its error once and fails
+  `ready()`, `check()`, and `render()` with it. Previously the scene printed
+  the error again at every seek.
+- The typings declare `code` and `where` on a `check()` report whose
+  `reason` is `'readiness failed'`.
+- A second `scene()` call for a taken name no longer replaces what Kinetic
+  keeps of the scene's definition (`edges`, `inputs`, `waitFor`, and
+  `follow`). Previously a required input declared only in the ignored
+  definition failed `ready()` and `check()` with KN-130.
+- A camera layer moves the `.world` element inside its scene's own clip, and
+  the composition's `.world` when the clip has none. Previously every camera
+  moved the first `.world` in the composition, so a second clip's own world
+  never moved.
+
 ## [0.3.0] - 2026-11-21
 
 ### Added
@@ -32,11 +91,11 @@ Notable changes to Kinetic (`@wildflowerjs/kinetic`). The format follows
 
 ### Fixed
 
-- `render()`, `render.still()`, and the frames `check()` captures draw a root
-  that has a CSS `transform`, `translate`, `rotate`, or `scale` of its own at
-  the composition's size. The frame was drawn with the transform on it,
-  scaled or moved inside the file, and `check({ layout })` listed no text
-  under its contrast floor.
+- `render()`, the preview bar's As Rendered frame, and the frames `check()`
+  captures draw a root that has a CSS `transform`, `translate`, `rotate`, or
+  `scale` of its own at the composition's size. The frame was drawn with the
+  transform on it, scaled or moved inside the file, and `check({ layout })`
+  listed no text under its contrast floor.
 - `solids` draws a shape in front of a large face, such as a wall or a
   floor, after that face wherever it stands. Off to the side, or at the far
   end, it was drawn first and hidden.

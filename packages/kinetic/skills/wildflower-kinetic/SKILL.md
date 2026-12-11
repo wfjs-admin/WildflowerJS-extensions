@@ -65,7 +65,12 @@ scenes.
 <script defer src="https://cdn.jsdelivr.net/npm/wildflowerjs@^1.5.5/dist/wildflower.lite.dev.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@wildflowerjs/kinetic@0.3/dist/kinetic.wf.js" data-preview></script>
 <script defer src="title.js"></script>
-<style>[data-composition-id]:not([data-kinetic-ready]) { visibility: hidden; }</style>
+<style>
+    [data-composition-id] { position: relative; overflow: hidden; background: #efe8db; color: #26282d; font-family: system-ui, sans-serif; }
+    [data-composition-id]:not([data-kinetic-ready]) { visibility: hidden; }
+    .card { position: absolute; inset: 0; display: grid; place-items: center; }
+    .card h1 { margin: 0; font-size: 160px; }
+</style>
 
 <div data-composition-id="main" data-start="0" data-duration="6"
      data-width="1280" data-height="720" data-fps="30">
@@ -92,13 +97,16 @@ the composition).
 
 `data-preview` adds the preview bar and fits the stage to the window, and
 Kinetic gives the root its `data-width` and `data-height`, so the page needs
-no CSS for any of the three. The one rule in `<style>` is Kinetic's cloak.
+no CSS for any of the three. The first rule in `<style>` sets the video's
+background, text color, and font. The second rule is Kinetic's cloak.
 It hides the stage until Kinetic is ready (fonts, media decoded, effects
 drawn, the first seek landed), which is later than WildflowerJS's
 `[data-cloak]` lifts (when the components initialize). It uses
 `visibility`, which keeps the layout Kinetic measures, where `[data-cloak]`
 uses `display: none`. Keep it in the page: Kinetic's script is deferred, so
-without the rule the stage flashes before the script runs.
+without the rule the stage flashes before the script runs. The third rule
+makes the card fill the frame and centers the heading in it, and the fourth
+sets the heading's margin and size.
 
 A page with Trillium adds its script after Kinetic's, an import map for
 three.js, and the scenes as a module, which runs after the deferred scripts:
@@ -218,8 +226,25 @@ the principles every piece follows, before step 1.
    render draws it. Open one with `open(URL.createObjectURL(r.images[2].png))`
    and take a screenshot of that tab, and look at each against the brief.
    `frames: [0, 2.5, 5]` takes those seconds instead. Where the browser has
-   no HTML-in-Canvas, `r.skipped` lists the frames with KN-201; then seek
-   with `wildflower.kinetic.seek(t)` and screenshot the page instead.
+   no HTML-in-Canvas, the checks that read pixels do not run, and `r.ok` can
+   still be true. `r.skipped` then has a KN-201 entry for each one that was
+   asked for (`images`, `strip`, `contrast`, `pace`, `seam`, `jumps`, `diff`,
+   `isolate`), and its result is absent from the report. `r.reading` and the
+   `'safe'`, `'cut'`, and `'over'` findings of `r.layout` are still measured.
+   For the frames, seek with `wildflower.kinetic.seek(t)` and screenshot the
+   page instead.
+
+   Look at every move, as well as every still. For each move in a scene, call
+   `check({ frames: [3.25, 3.375, 3.5, 3.625], strip: true })` with the times
+   0.125 s apart (8 frames a second), from just before the move to just after
+   it; the four here are the start of such a list. `r.strip` is one PNG of
+   those frames in order, each tile labeled with its frame number; open it as
+   you open a frame. Look for tiles in a row that are the same picture (a dead
+   hold), a part cut off by the frame's edge during the move, tiles with only
+   the background, text that arrives late or lands over other text, and a
+   sudden change between neighboring tiles. Fix what you find and take the
+   same strip again until none of these shows, then go on to the next scene.
+   A tile is 320 px wide, so judge text in the full frames.
 
    `r.reading.short` lists each block of text that leaves before it can be
    read (`{ text, words, held, from, needs }`), by the BBC subtitle rate
@@ -256,6 +281,17 @@ the principles every piece follows, before step 1.
      step to fix. A step that never holds, a console error or a KN line makes
      `r.ok` false.
 
+   `check()` judges stills, so it cannot tell how a move feels: a stutter
+   under a slow push, a soft edge on type while it scales, an ease that
+   stops abruptly, two layers that should move together and do not. When you
+   hand the piece over, list the seconds where one of those could show and
+   what to look for at each (`3.2 to 5.6 s: the title under the push, for
+   stutter`), and say that you did not measure them. Ask the user to watch
+   those seconds as the piece plays in Chrome, which is the only place a
+   stutter or a soft edge shows (each stepped frame is drawn on its own),
+   and then to step through them with the bar's frame buttons for an ease
+   that stops abruptly or two layers out of step.
+
    With no browser you can drive, ask the user to open the page in Chrome
    with `?preview`, paste the `check()` line above into the console
    (Cmd-Option-J on a Mac, Ctrl-Shift-J on Windows), and paste back the
@@ -265,7 +301,10 @@ the principles every piece follows, before step 1.
 8. Render with the Render button on the bar (an MP4 in Chrome, with the
    audio clips' sound). The render has motion blur, since the scene sets
    `shutter: 180`; a brief that asks for a crisp, stepped look sets
-   `shutter: 0` instead. For many videos from one page, write the rows as
+   `shutter: 0` instead. For a first look,
+   `await wildflower.kinetic.render({ shutter: false, finish: false })` in
+   the console renders without the blur or the finish (the grain), in about
+   an eighth of the time. For many videos from one page, write the rows as
    a JSON file (an array of objects, one per video, each field a variable's
    id with its value) or a CSV with a header row of ids, and have the user
    press Render batch on the bar (shown when the composition declares

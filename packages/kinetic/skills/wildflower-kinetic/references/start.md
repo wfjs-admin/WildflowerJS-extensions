@@ -170,7 +170,10 @@ The rules that matter here:
   (the disc, the end card), and the text on it stays ink.
 - `shutter: 180, finish: { grain: 0.08 }` is the light finish: the shutter
   gives the render motion blur, and the grain, which holds still, gives the
-  paper a texture, on the page and in the file.
+  paper a texture, on the page and in the file. The shutter seeks each frame
+  eight times, so the render takes about eight times as long. For a first
+  look, `render({ shutter: false, finish: false })` skips the blur and the
+  grain.
 - A clip is an element with `data-start` and `data-duration`, shown only
   inside that window. `data-start="title - 0.6"` starts it 0.6 s before
   the clip `title` ends, and `data-clip-transition` makes that overlap a

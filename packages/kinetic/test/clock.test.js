@@ -81,6 +81,39 @@ describe(`clock (${BUILD} extension, ${CORE_TIER} core)`, () => {
     wf.kinetic.config({ fps: 30 });
   });
 
+  it('seek past the end lands on the end, also with a runtime player; with no duration the time is kept as given', async () => {
+    const { wf } = await load();
+    const store = wf.getStore('kinetic');
+    // No root on the page: the composition has no length to stop at.
+    wf.kinetic.seek(99);
+    expect(store.duration).toBe(0);
+    expect(store.time).toBe(99);
+    const host = await mount('<div data-composition-id="seek-end-root" data-start="0" data-duration="6" data-fps="30" data-no-timeline></div>');
+    cleanup.push(host);
+    wf.kinetic.seek(99);
+    expect(store.duration).toBe(6);
+    expect(store.time).toBe(6);
+    expect(store.frame).toBe(180);
+    wf.kinetic.seek(5.5);
+    expect(store.time).toBe(5.5);
+    wf.kinetic.seek(6);
+    expect(store.time).toBe(6);
+    wf.kinetic.seek(-1);
+    expect(store.time).toBe(0);
+    // With a player, the player is given the end.
+    const sought = [];
+    window.__player = {
+      renderSeek(t) { sought.push(t); dispatchSeek(t); },
+      play() {},
+      pause() {},
+      isPlaying() { return false; },
+      getDuration() { return 6; },
+    };
+    wf.kinetic.seek(99);
+    expect(sought).toEqual([6]);
+    expect(store.time).toBe(6);
+  });
+
   it('config({ fps }) rejects Infinity and NaN with KN-100 and keeps the fps it had', async () => {
     const { wf } = await load();
     const store = wf.getStore('kinetic');

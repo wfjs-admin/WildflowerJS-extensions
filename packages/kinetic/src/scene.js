@@ -377,7 +377,41 @@ export function createScenes(wf, clock, follows) {
     return add;
   }
 
+  // A scene() call that throws registers no component, and the clip written
+  // for it is then markup nothing draws, the same on every seek. The error
+  // is kept by the scene's name until a call for that name succeeds, and
+  // fails a run of readiness while an element on the page asks for that
+  // component (unregistered()).
+  const failedCalls = new Map();
+  const failedCall = (name, e) => { if (!scenes.has(name)) failedCalls.set(name, e); };
+  // Development: the record of the latest call for each name, and the names
+  // KN-106 was printed for.
+  const lastDefined = __DEV__ ? new Map() : null;
+  const takenWarned = __DEV__ ? new Set() : null;
+  // A scene that cannot make its drawing on the page as it is (a layers
+  // record whose src finds no element) draws nothing, the same on every
+  // seek. The error is kept by the scene's element and reported once, and
+  // fails a run of readiness while the element is on the page
+  // (validateLive()); null in its place clears it.
+  const failedDraws = new WeakMap();
+  function failedDraw(el, e) {
+    if (!e) { failedDraws.delete(el); return; }
+    failedDraws.set(el, e);
+    if (onFailure) onFailure(e);
+  }
   function scene(name, def) {
+    const had = scenes.has(name);
+    try {
+      const made = define(name, def);
+      failedCalls.delete(name);
+      return made;
+    } catch (e) {
+      if (!had) failedCalls.set(name, e);
+      throw e;
+    }
+  }
+
+  function define(name, def) {
     if (typeof name !== 'string' || !name) throw fail(CODES.BAD_CALL, 'scene(name)', __DEV__ && "name is the scene's component name, used as data-component");
     if (!def || typeof def !== 'object') throw fail(CODES.BAD_CALL, "scene('" + name + "', definition)", __DEV__ && 'definition is an object');
     const edges = { enter: 0, exit: 0 };
@@ -433,10 +467,43 @@ export function createScenes(wf, clock, follows) {
     // The scene's element is known as a scene's (sceneOf()) from its
     // beforeInit on; the author's own beforeInit runs after.
     const ownBefore = rest.beforeInit;
+    const ownUpdate = rest.onUpdate;
+    // The framework keeps the first definition registered under a name and
+    // ignores a later one, until wildflower.unregister(name) frees the name.
+    // So the scene's record is the one of the definition an element starts
+    // from, set as each element starts.
+    const record = { edges, waitFor, inputs, follow: followed ? followed.paths : [] };
     rest.beforeInit = function (...args) {
+      scenes.set(name, record);
+      if (__DEV__ && lastDefined.get(name) !== record && !takenWarned.has(name)) {
+        takenWarned.add(name);
+        warn(CODES.SCENE_TAKEN, "scene '" + name + "' was defined more than once; an earlier definition is the one in use, and a later scene() or layers.scene() call for the name was ignored",
+          "Give each scene its own name, or call wildflower.unregister('" + name + "') before defining the name again.");
+      }
       sceneEls.add(this.element);
+      if (typeof ownUpdate === 'function') ownWrites.set(this.element, { made: 0, due: 0 });
       if (typeof ownBefore === 'function') return ownBefore.apply(this, args);
     };
+    // A scene's own beforeUpdate and onUpdate run for a write to the scene's
+    // own state. The framework can also call them when a store the component
+    // reads is written, and every scene reads the clock, which each seek
+    // writes; seek(local) is the hook for a seek.
+    if (typeof rest.beforeUpdate === 'function') {
+      const ownBeforeUpdate = rest.beforeUpdate;
+      rest.beforeUpdate = function (...args) {
+        if (writingEl !== this.element) return undefined;
+        writingEl = null;
+        return ownBeforeUpdate.apply(this, args);
+      };
+    }
+    if (typeof ownUpdate === 'function') {
+      rest.onUpdate = function (...args) {
+        const w = ownWrites.get(this.element);
+        if (!w || w.due < 1) return undefined;
+        w.due--;
+        return ownUpdate.apply(this, args);
+      };
+    }
     // tick(dt, now), the framework's frame-loop hook (dt in ms), runs only in
     // interactive mode: never in video mode, so never in check(), render() or
     // with the HyperFrames runtime on the page, where a frame is a seek.
@@ -447,32 +514,6 @@ export function createScenes(wf, clock, follows) {
         return ownTick.call(this, dt, now);
       };
     }
-    // In interactive mode a change to the scene's state, such as a control
-    // the learner moved while a step holds, seeks the time it stands at
-    // again, once for all the changes of a frame, so what seek(local) and
-    // the effects draw follows the control with the clock stopped.
-    // A write seek(local) makes as it runs is what it draws at that time,
-    // and asks for no seek again; the learner's writes, and anyone else's, do.
-    const ownBeforeUpdate = rest.beforeUpdate;
-    rest.beforeUpdate = function (...args) {
-      if (this.element !== seekingEl) changed.add(this.element);
-      if (typeof ownBeforeUpdate === 'function') return ownBeforeUpdate.apply(this, args);
-    };
-    const ownUpdate = rest.onUpdate;
-    rest.onUpdate = function (...args) {
-      const asks = changed.delete(this.element);
-      if (clock.store.mode === 'interactive' && asks && !redrawing) {
-        redrawing = true;
-        // The framework calls onUpdate from frame callbacks, one a change,
-        // with microtasks run between them: the next frame takes them all.
-        requestAnimationFrame(() => {
-          redrawing = false;
-          forcing = true;
-          try { clock.redraw(); } finally { forcing = false; }
-        });
-      }
-      if (typeof ownUpdate === 'function') return ownUpdate.apply(this, args);
-    };
     // seek(local) rethrows a rejection handed to it by reportRejection(),
     // from inside the framework's method wrapper.
     if (typeof rest.seek === 'function') {
@@ -482,7 +523,9 @@ export function createScenes(wf, clock, follows) {
         return own.call(this, local);
       };
     }
-    scenes.set(name, { edges, waitFor, inputs, follow: followed ? followed.paths : [] });
+    // Before an element starts, the record is that of the first call for the name.
+    if (!scenes.has(name)) scenes.set(name, record);
+    if (__DEV__) lastDefined.set(name, record);
     return wf.component(name, Object.assign({}, rest, {
       subscribe: withClock(rest.subscribe, !!followed),
       computed: Object.assign({}, rest.computed, keyed, followed && followed.computeds, computedsFor(edges, name, inputs)),
@@ -498,6 +541,11 @@ export function createScenes(wf, clock, follows) {
   let forcing = false;       // inside that redraw, whose seek(local) calls all run
   let seekingEl = null;      // the element of the scene whose seek(local) is running now
   const changed = new WeakSet(); // scenes whose state changed outside their own seek(local)
+  let writingEl = null;      // the element of the scene whose own state is being written now
+  // For a scene that defines onUpdate, by its element: `made`, the writes to
+  // its own state since the last frame, and `due`, the onUpdate calls this
+  // frame owes for them.
+  const ownWrites = new WeakMap();
   let lastSeek = new WeakMap(); // scene instance -> { l, inside } of its last seek(local)
   // A change of mode (the scripts write their paths in video mode, and the
   // learner's values come back in interactive mode) or of fps (a render's
@@ -579,6 +627,40 @@ export function createScenes(wf, clock, follows) {
   });
   wf.hook('component:beforeDestroy', (inst) => { live.delete(inst); });
 
+  // In interactive mode a change to a scene's state, such as a control
+  // the learner moved while a step holds, seeks the time it stands at
+  // again, once for all the changes of a frame, so what seek(local) and
+  // the effects draw follows the control with the clock stopped.
+  // A write seek(local) makes as it runs is what it draws at that time,
+  // and asks for no seek again; the learner's writes, and anyone else's, do.
+  // The framework's component:beforeUpdate hook is the signal, because it
+  // runs for a write to the component's own state and for nothing else. A
+  // component's own update methods can also run when a store it reads is
+  // written, and every scene reads the clock.
+  wf.hook('component:beforeUpdate', (inst) => {
+    const el = inst.element;
+    if (!sceneEls.has(el)) return;
+    writingEl = el;
+    // The framework calls onUpdate once for each write, from frame callbacks
+    // that come after this one.
+    const w = ownWrites.get(el);
+    if (w && w.made++ === 0) requestAnimationFrame(() => { w.due = w.made; w.made = 0; });
+    if (el === seekingEl || changed.has(el)) return;
+    changed.add(el);
+    // The frame after the write, when the scene's DOM has followed it.
+    requestAnimationFrame(() => {
+      if (!changed.delete(el) || clock.store.mode !== 'interactive' || redrawing) return;
+      redrawing = true;
+      // Each scene that changed has a frame callback of its own here, with
+      // microtasks run between them: the next frame takes them all.
+      requestAnimationFrame(() => {
+        redrawing = false;
+        forcing = true;
+        try { clock.redraw(); } finally { forcing = false; }
+      });
+    });
+  });
+
   clock.onBeforeSeek(() => { collecting = true; });
   if (__DEV__) clock.onBeforeSeek(checkTicks);
   clock.onSettle((t, seek) => { const from = perfNow(); return wf.whenInitialized().then(() => {
@@ -611,6 +693,18 @@ export function createScenes(wf, clock, follows) {
       return Array.from(out);
     },
     onFailure(fn) { onFailure = fn; },
+    failedCall, failedDraw,
+    // The error of a call that threw, for a scene some element on the page
+    // names as its component; null when there is none.
+    unregistered() {
+      if (failedCalls.size) {
+        for (const el of document.querySelectorAll('[data-component], [data-wf-component]')) {
+          const e = failedCalls.get(el.getAttribute('data-component') || el.getAttribute('data-wf-component'));
+          if (e) return e;
+        }
+      }
+      return null;
+    },
     // Whether a scene defined on the page declares inputs (the preview
     // bar's Render batch).
     hasInputs() {
@@ -628,12 +722,15 @@ export function createScenes(wf, clock, follows) {
     },
     // Checks the inputs of every live scene on the page that declares them;
     // a failure reaches onFailure when first read, and the first one is
-    // returned for readiness to fail with.
+    // returned for readiness to fail with. A scene whose drawing failed
+    // (failedDraw()) fails with that error.
     validateLive() {
       let first = null;
       for (const inst of live) {
+        if (!inst.element.isConnected) continue;
         const s = scenes.get(inst.name);
-        if (s && s.inputs && inst.element.isConnected) { try { inputsFor(inst.element, inst.name, s.inputs); } catch (e) { first = first || e; } }
+        if (s && s.inputs) { try { inputsFor(inst.element, inst.name, s.inputs); } catch (e) { first = first || e; } }
+        first = first || failedDraws.get(inst.element) || null;
       }
       return first;
     },

@@ -122,7 +122,7 @@
  */
 
 import { GLOBAL_NAME, HF_VERSION, FONTS_STORE } from './names.js';
-import { CODES, warn, useCore } from './diagnostics.js';
+import { CODES, warn, fail, printError, useCore } from './diagnostics.js';
 import { createClock } from './clock.js';
 import { createLesson } from './lesson.js';
 import { createFollow } from './follow.js';
@@ -159,7 +159,7 @@ import { timeOf, tempo, onFrame, useFps } from './times.js';
 import { moves, look } from './moves.js';
 import { createLayers } from './layers.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 
 // Read while this script is the current one: a later call sees null.
 const PREVIEW_REQUESTED = previewRequested();
@@ -168,6 +168,11 @@ const wf = self.wildflower;
 if (wf) {
   if (typeof wf.plugin === 'function') wf.plugin(install);
   else install(wf);
+} else {
+  // The framework's script tag comes after this one, or is missing: the
+  // page's own call to wildflower.kinetic then fails on a value that is not
+  // defined, so this says why first, on every build.
+  printError(fail(CODES.NO_FRAMEWORK, 'kinetic.wf.js', __DEV__ && "WildflowerJS is not on the page; load the framework's script before kinetic.wf.js"));
 }
 
 function install(wf) {
@@ -262,7 +267,7 @@ function install(wf) {
     timeOf, tempo, onFrame,
   };
   // Layer records, drawn with the calls above.
-  api.layers = createLayers(wf, api);
+  api.layers = createLayers(wf, api, scenes.failedCall, scenes.failedDraw);
   useFps(() => clock.store.fps, clock.fpsSetting);
   preview = createPreview(wf, api, clock, PREVIEW_REQUESTED, audio, scenes.hasInputs);
   // Under ?embed inside a frame, the parent drives the clock by postMessage.

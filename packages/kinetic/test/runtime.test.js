@@ -1,6 +1,6 @@
 /**
- * Against the real HyperFrames runtime (the pinned IIFE in tools/hyperframes,
- * fetched by scripts/fetch-hyperframes.cjs): the runtime's own seeks reach
+ * Against the real HyperFrames runtime (the pinned IIFE in
+ * tools/hyperframes): the runtime's own seeks reach
  * the store through hf-seek, the barrier the engine awaits sees the DOM of
  * that frame, the root's data-fps and data-duration are read, and
  * wildflower.kinetic.seek() drives the runtime's player. The player floors a
@@ -110,6 +110,18 @@ describe(`HyperFrames runtime (${BUILD} extension, ${CORE_TIER} core)`, () => {
     await window.__hfWaitForSeekCompletion();
     expect(wf.getStore('kinetic').time).toBe(1.8);
     expect(Number(window.__player.getTime().toFixed(3))).toBe(1.8);
+  });
+
+  it("wildflower.kinetic.seek() past the end gives the runtime's player the end, and below 0 the clock is at 0", async () => {
+    const store = wf.getStore('kinetic');
+    wf.kinetic.seek(99);
+    await window.__hfWaitForSeekCompletion();
+    expect(store.time).toBe(4);
+    expect(Number(window.__player.getTime().toFixed(3))).toBe(4);
+    wf.kinetic.seek(-1);
+    await window.__hfWaitForSeekCompletion();
+    expect(store.time).toBe(0);
+    expect(Number(window.__player.getTime().toFixed(3))).toBe(0);
   });
 });
 

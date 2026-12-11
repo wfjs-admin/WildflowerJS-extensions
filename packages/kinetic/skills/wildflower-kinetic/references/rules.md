@@ -65,14 +65,15 @@ the error-codes page. To finish the page, swap the two script lines for the
   searched in the scene's clip first, then the whole composition, so an
   `h1` that is not in the clip finds every heading on the page (select it
   with `#title h1`).
-- `layers.scene()` checks the layers when a clip of the scene starts, not at
-  the call: a key the layer's kind does not take, a misspelled field, an
-  unknown kind or a comp placed inside itself is an error in the console
-  then (KN-161, KN-162, KN-167) and again at every seek, so `check()` fails.
-  `layers()` throws the same errors at the call. The error gives the layer
-  and the field and lists what is allowed. A name nothing defines, a
-  link to nothing and a value of no known form throw at the first frame that
-  reads them (KN-163 to KN-165).
+- `layers.scene()` and `layers()` check the layers at the call: a key the
+  layer's kind does not take, a misspelled field, an unknown kind or a comp
+  placed inside itself throws there (KN-161, KN-162, KN-167). The error gives
+  the layer and the field and lists what is allowed. `layers.scene()` finds a
+  `src` that matches no element (KN-168) when a clip of the scene starts: it
+  prints the error once, the scene does not draw, and `ready()`, `check()`,
+  and `render()` fail with it. A name nothing defines, a link to nothing and
+  a value of no known form throw at the first frame that reads them (KN-163
+  to KN-165).
 - A value on a length property in `look.style` (`width`, `left`,
   `fontSize`) carries its unit: `{ at: [0, 1], to: [0, 480], unit: 'px' }`.
   The browser drops a number with no unit there, and a development build
@@ -532,6 +533,14 @@ scripts. A frame is the same in both for the same time and values.
   store, never through the time, so design the hold around a control and
   what follows it, and keep the motion that plays by the time before the
   hold or after it.
+- What answers the learner starts at once and is short. A `follow` spring
+  on a control settles in about 0.3 s with no bounce
+  (`{ spring: { duration: 0.3, bounce: 0 } }`), so the picture stays with
+  the hand. A step's entrance moves from its first frame on an out ease and
+  has its content readable within about 0.5 s, because the learner presses
+  Next at every step. Feedback on an answer shows on the click with no fade
+  in, and a pressed button answers with a small scale (`:active`,
+  `transform: scale(0.97)`).
 - The last step offers a "Start again" button that calls `go(0)`, so the
   learner does not have to step back through every step.
 - An answer the learner may come back to is cleared by the step's `entry`,

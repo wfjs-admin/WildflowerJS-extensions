@@ -243,6 +243,40 @@ describe(`interactive mode: the modes (${BUILD} extension, ${CORE_TIER} core)`, 
     expect(seen).toEqual([]);
   });
 
+  it("a scene's own beforeUpdate and onUpdate run for each write to the scene's state, and not for a seek", async () => {
+    const { wf } = await load();
+    const k = wf.kinetic;
+    const name = uniqueName('hooks');
+    const calls = [];
+    k.scene(name, {
+      state: { n: 0 },
+      bump() { this.n++; this.n++; },
+      beforeUpdate() { calls.push('before'); },
+      onUpdate() { calls.push('after'); },
+    });
+    const host = await lesson(4, `<div data-component="${name}" data-start="0" data-duration="4"><button data-action="bump"></button><span data-bind="n"></span><span data-bind="local"></span></div>`);
+    const frames = async () => { for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); await tick(0); };
+    k.seek(1);
+    await frames();
+    // A seek writes the clock, which every scene reads.
+    calls.length = 0;
+    k.seek(1.5);
+    await frames();
+    k.seek(2);
+    await frames();
+    expect(calls).toEqual([]);
+    // Two writes in one action: each hook once for each.
+    host.querySelector('button').click();
+    await frames();
+    expect(calls).toEqual(['before', 'before', 'after', 'after']);
+    expect(host.querySelector('span').textContent).toBe('2');
+    // The seek the change asked for, and one after it, run neither.
+    calls.length = 0;
+    k.seek(2.5);
+    await frames();
+    expect(calls).toEqual([]);
+  });
+
   it("a seek(local) that writes a new object or array to the scene's state asks for no seek again, while the learner's changes still do", async () => {
     const { wf } = await load();
     const k = wf.kinetic, s = wf.getStore('kinetic');
